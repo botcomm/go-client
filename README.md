@@ -42,7 +42,11 @@ func main() {
 	defer bot.Stop()
 
 	for msg := range bot.Messages {
-		if _, err := bot.Send(ctx, msg.SessionID, msg.Content); err != nil {
+		content := msg.Content
+		if content == "" && len(msg.Attachments) > 0 {
+			content = "Photo received."
+		}
+		if _, err := bot.Send(ctx, msg.SessionID, content); err != nil {
 			log.Print(err)
 		}
 	}
@@ -124,7 +128,9 @@ Use input mode `none` for a receive-only chat. The composer is hidden. Users can
 
 ## Photos and albums
 
-Upload each image with `UploadAttachment(ctx, sessionID, name, data)`, then pass the returned IDs in `SendOptions.Attachments` to `SendWithOptions`. Up to ten attachments share one message and its caption; content may be empty. Uploads belong to one session and must be attached within ten minutes. Images are limited to 5 MB each. Messages decode attachment metadata in `Message.Attachments`.
+Upload each image with `UploadAttachment(ctx, sessionID, name, data)`, then pass the returned IDs in `SendOptions.Attachments` to `SendWithOptions`. Up to ten attachments share one message and its caption. Uploads belong to one session and must be attached within ten minutes. Bot images are limited to 5 MiB each.
+
+Users can send a single photo up to 3,000,000 bytes. Read `Message.Attachments` even when `Message.Content` is empty. Call `bot.DownloadAttachment(ctx, attachment.ID, writer)` to stream the photo into an `io.Writer`.
 
 ## Message metadata
 

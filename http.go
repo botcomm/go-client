@@ -32,7 +32,13 @@ func (b *Bot) do(ctx context.Context, method, path string, body, out any) error 
 }
 
 func (b *Bot) requestContent(ctx context.Context, method, path string, data []byte, contentType, idempotencyKey string, out any) error {
-	resp, err := b.send(ctx, method, path, data, contentType, idempotencyKey)
+	dst, download := out.(io.Writer)
+	accept := "application/json"
+	if download {
+		accept = "*/*"
+	}
+
+	resp, err := b.send(ctx, method, path, data, contentType, idempotencyKey, accept)
 	if err != nil {
 		return err
 	}
@@ -50,7 +56,7 @@ func (b *Bot) requestContent(ctx context.Context, method, path string, data []by
 		case <-time.After(wait):
 		}
 
-		if resp, err = b.send(ctx, method, path, data, contentType, idempotencyKey); err != nil {
+		if resp, err = b.send(ctx, method, path, data, contentType, idempotencyKey, accept); err != nil {
 			return err
 		}
 	}
@@ -64,6 +70,11 @@ func (b *Bot) requestContent(ctx context.Context, method, path string, data []by
 		return fmt.Errorf("%s %s: %d - %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))
 	}
 
+	if download {
+		_, err := io.Copy(dst, resp.Body)
+		return err
+	}
+
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 			return fmt.Errorf("failed to decode response: %w", err)
@@ -73,7 +84,7 @@ func (b *Bot) requestContent(ctx context.Context, method, path string, data []by
 	return nil
 }
 
-func (b *Bot) send(ctx context.Context, method, path string, data []byte, contentType, idempotencyKey string) (*http.Response, error) {
+func (b *Bot) send(ctx context.Context, method, path string, data []byte, contentType, idempotencyKey, accept string) (*http.Response, error) {
 	var reader io.Reader
 	if data != nil {
 		reader = bytes.NewReader(data)
@@ -92,7 +103,7 @@ func (b *Bot) send(ctx context.Context, method, path string, data []byte, conten
 		req.Header.Set("Idempotency-Key", idempotencyKey)
 	}
 
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("Authorization", "Bearer "+b.accessToken())
 
 	resp, err := b.client().Do(req)

@@ -2,7 +2,9 @@ package botcomm
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 )
@@ -19,6 +21,15 @@ type Attachment struct {
 	Thumb        bool   `json:"thumb,omitempty"`
 	URL          string `json:"url,omitempty"`
 	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
+}
+
+// DownloadAttachment writes the contents of a chat attachment to dst.
+func (b *Bot) DownloadAttachment(ctx context.Context, id string, dst io.Writer) error {
+	if dst == nil {
+		return errors.New("attachment destination is required")
+	}
+
+	return b.requestContent(ctx, http.MethodGet, "/attachments/"+url.PathEscape(id), nil, "", "", dst)
 }
 
 // UploadAttachment uploads bytes for a session. Include the returned ID in

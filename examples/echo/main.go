@@ -59,7 +59,12 @@ func main() {
 		select {
 		case msg := <-b.Messages:
 			_ = b.Typing(ctx, msg.SessionID)
-			if reply, err := b.Send(ctx, msg.SessionID, msg.Content); err != nil {
+			content := msg.Content
+			if content == "" && len(msg.Attachments) > 0 {
+				content = "Photo received."
+			}
+
+			if reply, err := b.Send(ctx, msg.SessionID, content); err != nil {
 				log.Printf("[ERROR] failed to reply: %v", err)
 			} else {
 				log.Printf("[INFO] echoed as %s", reply.ID)

@@ -1,6 +1,7 @@
 package botcomm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -8,6 +9,37 @@ import (
 	"net/http/httptest"
 	"testing"
 )
+
+func TestDownloadPhotoFromMessage(t *testing.T) {
+	data := []byte{0xff, 0x00, 0x80}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/attachments/a%2Fb" ||
+			r.Header.Get("Authorization") != "Bearer test" || r.Header.Get("Accept") != "*/*" {
+			t.Errorf("unexpected download: %s %s", r.Method, r.URL)
+		}
+
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+
+	b := newTestBot()
+	b.host, b.httpClient, b.tk = srv.URL, srv.Client(), &token{AccessToken: "test"}
+	frame := []byte(`{"type":"message","data":{"id":"m","sessionID":"s","authorID":"u","content":"","attachments":[{"id":"a/b","kind":"image","mime":"image/png","size":3,"thumbnailUrl":"/thumb"}]}}`)
+	if b.dispatch(frame) == nil {
+		t.Fatal("expected a photo message")
+	}
+
+	msg := <-b.Messages
+	if msg.Content != "" || len(msg.Attachments) != 1 || msg.Attachments[0].ThumbnailURL != "/thumb" {
+		t.Fatalf("unexpected photo message: %+v", msg)
+	}
+
+	var dst bytes.Buffer
+	if err := b.DownloadAttachment(context.Background(), msg.Attachments[0].ID, &dst); err != nil || !bytes.Equal(dst.Bytes(), data) {
+		t.Fatalf("downloaded %x, err=%v", dst.Bytes(), err)
+	}
+}
 
 func TestUploadAndSendAttachments(t *testing.T) {
 	data := []byte{0xff, 0xd8, 0xff, 0x00, 0x10}
